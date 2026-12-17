@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05010f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="NEON MOON – ein Neon-Arcade-Shooter für den Browser.">
+  <title>NEON MOON</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" aria-label="Spielfeld"></canvas>
+    <button id="pauseBtn" class="hud-btn hidden" aria-label="Pause"><i></i><i></i></button>
+
+    <section id="title" class="screen">
+      <h1 class="logo">NEON<span>MOON</span></h1>
+      <p class="tag">Der Schwarm kommt vom Mond. Halte die Linie.</p>
+      <div class="modes">
+        <button class="mode" data-mode="relaxed">
+          <strong>Entspannt</strong>
+          <small>5 Leben · langsamere Schüsse · Weiterspielen</small>
+        </button>
+        <button class="mode arcade" data-mode="arcade">
+          <strong>Arcade</strong>
+          <small>3 Leben · kein Weiterspielen · echte Wertung</small>
+        </button>
+      </div>
+      <div class="row">
+        <button class="link" data-go="scores">Bestenliste</button>
+        <button class="link" data-go="help">So wird gespielt</button>
+      </div>
+    </section>
+
+    <section id="help" class="screen hidden">
+      <h2>So wird gespielt</h2>
+      <div class="help">
+        <p><b>Ziel:</b> Schieß den Schwarm ab, bevor er unten ankommt. Jede Welle wird schneller.</p>
+        <p><b>Handy:</b> Finger aufs Spielfeld legen und seitlich wischen. Solange der Finger liegt, schießt du automatisch.</p>
+        <p><b>Mac/PC:</b> <kbd>←</kbd> <kbd>→</kbd> oder <kbd>A</kbd> <kbd>D</kbd> bewegen, <kbd>Leertaste</kbd> halten zum Schießen, <kbd>P</kbd> oder <kbd>Esc</kbd> für Pause.</p>
+        <p><b>Deckungen</b> fangen Schüsse ab, auch deine eigenen. Sie werden mit jedem Treffer kleiner.</p>
+        <p><b>Punkte:</b> obere Reihe 150, Mitte 100, unten 50, dazu ein Bonus für jede geschaffte Welle. Alle 10.000 Punkte gibt es ein Extraleben.</p>
+        <p><b>Entspannt:</b> 5 Leben, langsamere Schüsse, nach Game Over geht es ab dem letzten Abschnitt (Welle 1, 6, 11 …) weiter.<br>
+           <b>Arcade:</b> 3 Leben, kein Weiterspielen. Beide Stufen haben eine eigene Bestenliste.</p>
+      </div>
+      <button class="primary" data-go="title">Zurück</button>
+    </section>
+
+    <section id="scores" class="screen hidden">
+      <h2>Bestenliste</h2>
+      <div class="tabs" role="tablist">
+        <button data-tab="relaxed" role="tab">Entspannt</button>
+        <button data-tab="arcade" role="tab">Arcade</button>
+      </div>
+      <ol id="scoreList" class="list"></ol>
+      <p class="note">Gespeichert auf diesem Gerät.</p>
+      <button class="primary" data-go="title">Zurück</button>
+    </section>
+
+    <section id="pause" class="screen hidden">
+      <h2 class="neon">PAUSE</h2>
+      <button class="primary" data-action="resume">Weiter</button>
+      <button class="link" data-action="quit">Aufgeben</button>
+    </section>
+
+    <section id="gameover" class="screen hidden">
+      <h2 class="neon">GAME OVER</h2>
+      <p class="stats"><span id="goMode"></span> · Welle <span id="goWave"></span></p>
+      <p class="big-score" id="goScore">0</p>
+
+      <div class="step" data-step="continue">
+        <button class="primary" data-action="continue">Weiterspielen ab Welle <span id="continueWave">1</span></button>
+        <button class="link" data-action="finish">Beenden &amp; eintragen</button>
+      </div>
+
+      <div class="step hidden" data-step="name">
+        <p class="record">Neuer Eintrag in der Bestenliste!</p>
+        <form id="nameForm">
+          <label for="nameInput">Dein Kürzel (bis 3 Zeichen)</label>
+          <input id="nameInput" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+          <button class="primary" type="submit">Eintragen</button>
+        </form>
+        <button class="link" data-action="skipName">Ohne Eintrag weiter</button>
+      </div>
+
+      <div class="step hidden" data-step="done">
+        <ol id="goList" class="list"></ol>
+        <div class="row">
+          <button class="primary" data-action="again">Nochmal</button>
+          <button class="link" data-action="menu">Menü</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+// Feste Spielwelt: alles wird in diesen logischen Einheiten gerechnet
+// und am Ende auf die echte Bildschirmgröße skaliert.
+export const W = 540;
+export const H = 960;
+export const HZ = 610;          // Horizontlinie des Neon-Bodens
+
+export const PLAYER_Y = 884;
+export const BUNKER_Y = 756;
+export const DEATH_LINE = 846; // erreicht ein Gegner diese Linie, ist das Spiel vorbei
+
+export const COLS = 8;
+export const ROWS = 5;
+export const CELL_W = 52;
+export const CELL_H = 46;
+
+export const COLORS = {
+  magenta: '#ff3df2',
+  violet: '#a66bff',
+  orange: '#ffb13d',
+  cyan: '#3df5ff',
+  teal: '#2bffb5',
+  red: '#ff4766',
+  white: '#ffffff',
+};
+
+export const MODES = {
+  relaxed: { id: 'relaxed', label: 'Entspannt', lives: 5, shotSpeed: 0.72, fireRate: 0.74, canContinue: true },
+  arcade:  { id: 'arcade',  label: 'Arcade',    lives: 3, shotSpeed: 1,    fireRate: 1,    canContinue: false },
+};
+
+// Gegnertyp je Reihe (0 = oben) und Punkte je Typ
+export const ROW_TYPES = [0, 1, 1, 2, 2];
+export const POINTS = [150, 100, 50];
+export const TYPE_COLORS = [COLORS.magenta, COLORS.violet, COLORS.orange];
+
+export const EXTRA_LIFE_EVERY = 10000;
+export const MAX_LIVES = 9;
+export const PLAYER_FIRE_COOLDOWN = 0.28; // gleiche Feuerrate für Touch und Tastatur
+export const PLAYER_SPEED = 360;
+export const TOUCH_SENSITIVITY = 1.25;
+export const BOSS_EVERY = 5;               // Bosse kommen in Etappe 2; Weiterspielen nutzt schon diese Abschnitte
