@@ -1,9 +1,11 @@
-// Spiellogik: Formation, Schüsse, Deckungen, Leben, Wellen.
+// Spiellogik: Formation, Gegnertypen, Schüsse, Deckungen, Power-ups, Bosse, Leben, Wellen.
 import {
-  W, PLAYER_Y, BUNKER_Y, DEATH_LINE, COLS, ROWS, CELL_W, CELL_H, MODES,
-  ROW_TYPES, POINTS, TYPE_COLORS, COLORS, EXTRA_LIFE_EVERY, MAX_LIVES,
-  PLAYER_FIRE_COOLDOWN, PLAYER_SPEED, TOUCH_SENSITIVITY, BOSS_EVERY,
+  W, H, PLAYER_Y, BUNKER_Y, DEATH_LINE, COLS, ROWS, CELL_W, CELL_H, MODES,
+  ROW_TYPES, POINTS, MINION_POINTS, TYPE_COLORS, COLORS, EXTRA_LIFE_EVERY, MAX_LIVES,
+  PLAYER_FIRE_COOLDOWN, PLAYER_SPEED, TOUCH_SENSITIVITY, BOSS_EVERY, LAST_MID_BOSS,
+  T_PANZER, T_DIVER, POWERUPS, DROP_CHANCE,
 } from './config.js';
+import { createBoss } from './bosses.js';
 
 const ENEMY_HW = 15;   // halbe Trefferbreite eines Gegners
 const ENEMY_HH = 12;
@@ -12,6 +14,7 @@ export const BUNKER_ROWS = 8;
 export const BCELL = 6;
 const BUNKER_W = BUNKER_COLS * BCELL;
 const BUNKER_H = BUNKER_ROWS * BCELL;
+const LASER_TICK = 0.09;
 
 function bunkerShape(c, r) {
   if (r === 0 && (c < 2 || c > 9)) return 0;
@@ -19,6 +22,24 @@ function bunkerShape(c, r) {
   if (r >= 6 && c >= 4 && c <= 7) return 0;
   if (r === 5 && c >= 5 && c <= 6) return 0;
   return 1;
+}
+
+export function isBossWave(n) {
+  return n % BOSS_EVERY === 0 && n <= LAST_MID_BOSS;
+}
+
+// Welche Gegner sitzen in Welle n an Platz (Reihe r, Spalte c)?
+// Panzer ab Welle 2 in Reihe 1 (später auch Reihe 2), Taucher ab Welle 3 in der oberen Reihe.
+function enemyTypeAt(n, r, c) {
+  if (r === 0 && n >= 3) {
+    const every = n >= 12 ? 2 : n >= 7 ? 3 : 4;
+    if ((c + n) % every === 0) return T_DIVER;
+  }
+  if ((r === 1 || (r === 2 && n >= 11)) && n >= 2) {
+    const every = n >= 8 ? 2 : n >= 4 ? 3 : 4;
+    if ((c + r + n) % every === 0) return T_PANZER;
+  }
+  return ROW_TYPES[r];
 }
 
 export class Game {
@@ -29,36 +50,54 @@ export class Game {
     this.lives = this.mode.lives;
     this.nextLife = EXTRA_LIFE_EVERY;
     this.continues = 0;
-    this.player = { x: W / 2, alive: true, invuln: 0, cooldown: 0, tilt: 0 };
+    this.player = { x: W / 2, alive: true, invuln: 0, cooldown: 0, tilt: 0, triple: 0, laser: 0, laserTick: 0, shield: false, firing: false };
     this.pBullets = [];
     this.eBullets = [];
+    this.powerups = [];
+    this.blasts = [];
+    this.boss = null;
     this.over = false;
     this.time = 0;
     this.startWave(1);
+  }
+
+  shotSpeed(base) {
+    return base * this.mode.shotSpeed;
   }
 
   // ---------- Wellen ----------
 
   startWave(n) {
     this.wave = n;
-    const targetY = 150 + Math.min(n - 1, 6) * 12;
     this.enemies = [];
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        this.enemies.push({ col: c, row: r, type: ROW_TYPES[r], alive: true, x: 0, y: 0 });
+    this.boss = null;
+    const targetY = 150 + Math.min(n - 1, 6) * 12;
+    this.form = { ox: (W - (COLS - 1) * CELL_W) / 2, oy: targetY - 340, targetY, dir: 1, drop: 0 };
+
+    if (isBossWave(n)) {
+      this.boss = createBoss(n, this);
+      this.banner = { text: 'WARNING', sub: `BOSS: ${this.boss.name}`, t: 0, dur: 2.4, warn: true };
+      this.phaseT = 2.4;
+    } else {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const type = enemyTypeAt(n, r, c);
+          this.enemies.push({ col: c, row: r, type, hp: type === T_PANZER ? 2 : 1, alive: true, state: 'form', x: 0, y: 0, hit: 0 });
+        }
       }
+      this.banner = { text: `WAVE ${n}`, sub: this.continues && n === this.checkpointWave() ? 'CONTINUE' : '', t: 0, dur: 1.9 };
+      this.phaseT = 1.7;
     }
     this.total = this.enemies.length;
-    this.form = { ox: (W - (COLS - 1) * CELL_W) / 2, oy: targetY - 340, targetY, dir: 1, drop: 0 };
     this.animT = 0;
     this.frame = 0;
     this.pBullets.length = 0;
     this.eBullets.length = 0;
+    this.powerups.length = 0;
     this.buildBunkers();
     this.fireTimer = 1.4;
+    this.diveTimer = 3;
     this.phase = 'intro';
-    this.phaseT = 1.7;
-    this.banner = { text: `WAVE ${n}`, sub: this.continues && n % BOSS_EVERY === 1 ? 'CONTINUE' : '', t: 0, dur: 1.9 };
     const p = this.player;
     if (!p.alive) { p.alive = true; p.x = W / 2; p.invuln = 2; }
     this.layout();
@@ -74,7 +113,9 @@ export class Game {
     });
   }
 
+  // Weiterspielen: direkt beim Boss, wenn man dort verloren hat, sonst ab Abschnittsbeginn (1, 6, 11, 16)
   checkpointWave() {
+    if (isBossWave(this.wave)) return this.wave;
     return Math.floor((this.wave - 1) / BOSS_EVERY) * BOSS_EVERY + 1;
   }
 
@@ -88,6 +129,7 @@ export class Game {
 
   layout() {
     for (const e of this.enemies) {
+      if (e.state !== 'form') continue;
       e.x = this.form.ox + e.col * CELL_W;
       e.y = this.form.oy + e.row * CELL_H;
     }
@@ -103,6 +145,12 @@ export class Game {
     }
     this.updatePlayer(dt, input);
     this.updateBullets(dt);
+    this.updatePowerups(dt);
+    this.updateBlasts(dt);
+    for (const e of this.enemies) if (e.hit > 0) e.hit -= dt;
+
+    const active = this.phase === 'play';
+    if (this.boss && !this.boss.dead) this.boss.update(dt, active);
 
     switch (this.phase) {
       case 'intro':
@@ -113,10 +161,14 @@ export class Game {
         break;
       case 'play':
         this.updateFormation(dt);
+        this.updateDivers(dt, true);
+        this.updateMinions(dt, true);
         this.updateEnemyFire(dt);
         break;
       case 'dying':
         this.updateFormation(dt);
+        this.updateDivers(dt, false);
+        this.updateMinions(dt, false);
         this.phaseT -= dt;
         if (this.phaseT <= 0) this.respawn();
         break;
@@ -135,6 +187,7 @@ export class Game {
   updatePlayer(dt, input) {
     const p = this.player;
     const drag = input.takeDrag() * TOUCH_SENSITIVITY;
+    p.firing = false;
     if (!p.alive || this.phase === 'over') return;
     const keyDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const dx = drag + keyDir * PLAYER_SPEED * dt;
@@ -142,26 +195,55 @@ export class Game {
     const targetTilt = Math.max(-1, Math.min(1, dx / (PLAYER_SPEED * dt || 1)));
     p.tilt += (targetTilt - p.tilt) * Math.min(1, dt * 12);
     p.invuln = Math.max(0, p.invuln - dt);
+    p.triple = Math.max(0, p.triple - dt);
+    p.laser = Math.max(0, p.laser - dt);
     p.cooldown -= dt;
-    if (input.fire && p.cooldown <= 0) {
-      this.pBullets.push({ x: p.x, y: PLAYER_Y - 18, vy: -640 });
+    p.laserTick -= dt;
+
+    if (!input.fire) return;
+    if (p.laser > 0) {
+      p.firing = true;
+      if (p.laserTick <= 0) { p.laserTick = LASER_TICK; this.laserStrike(p.x); }
+      return;
+    }
+    if (p.cooldown <= 0) {
+      const y = PLAYER_Y - 18;
+      this.pBullets.push({ x: p.x, y, vx: 0, vy: -640 });
+      if (p.triple > 0) {
+        this.pBullets.push({ x: p.x - 6, y: y + 4, vx: -150, vy: -620 });
+        this.pBullets.push({ x: p.x + 6, y: y + 4, vx: 150, vy: -620 });
+      }
       p.cooldown = PLAYER_FIRE_COOLDOWN;
       this.fx.burst(p.x, PLAYER_Y - 20, COLORS.cyan, 4, 90, 0.15, 2);
     }
   }
 
+  // Laser: trifft alles in der Spalte über dem Schiff, auch mehrere Gegner hintereinander
+  laserStrike(x) {
+    for (const e of this.enemies) {
+      if (e.alive && Math.abs(e.x - x) < ENEMY_HW + 5 && e.y < PLAYER_Y - 10) this.damageEnemy(e, 1);
+    }
+    for (const b of this.eBullets) if (Math.abs(b.x - x) < 9) b.dead = true;
+    // Bosse nimmt der Laser nur jeden dritten Takt mit, sonst wäre er stärker als ein ganzer Kampf
+    this.laserCount = (this.laserCount || 0) + 1;
+    if (this.boss && !this.boss.dead && this.laserCount % 3 === 0) {
+      for (let y = PLAYER_Y - 24; y > 0; y -= 6) if (this.boss.hitAt(x, y)) break;
+    }
+    if (Math.random() < 0.5) this.fx.burst(x + (Math.random() - 0.5) * 8, Math.random() * PLAYER_Y, COLORS.yellow, 2, 80, 0.25, 2);
+  }
+
   updateBullets(dt) {
-    for (const b of this.pBullets) b.y += b.vy * dt;
-    for (const b of this.eBullets) { b.y += b.vy * dt; b.t += dt; }
-    this.pBullets = this.pBullets.filter(b => b.y > -20 && !b.dead);
-    this.eBullets = this.eBullets.filter(b => b.y < 980 && !b.dead);
+    for (const b of this.pBullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
+    for (const b of this.eBullets) { b.x += (b.vx || 0) * dt; b.y += b.vy * dt; b.t += dt; }
+    this.pBullets = this.pBullets.filter(b => b.y > -20 && b.x > -20 && b.x < W + 20 && !b.dead);
+    this.eBullets = this.eBullets.filter(b => b.y < H + 20 && b.y > -40 && b.x > -20 && b.x < W + 20 && !b.dead);
   }
 
   updateFormation(dt) {
-    const alive = this.enemies.filter(e => e.alive);
+    const alive = this.enemies.filter(e => e.alive && e.state === 'form');
     if (!alive.length) return;
     const f = this.form;
-    const frac = 1 - alive.length / this.total;
+    const frac = 1 - this.enemies.filter(e => e.alive).length / this.total;
     const base = Math.min(72, 26 + (this.wave - 1) * 5);
     const speed = base * (1 + 2.4 * Math.pow(frac, 1.6)) + (alive.length === 1 ? 70 : 0);
     f.ox += f.dir * speed * dt;
@@ -191,7 +273,76 @@ export class Game {
     }
   }
 
+  // Taucher lösen sich aus der Formation, stürzen in Schlangenlinien auf das Schiff
+  // zu, schießen einmal und kehren von oben auf ihren Platz zurück.
+  updateDivers(dt, canStart) {
+    const p = this.player;
+    if (canStart && !this.boss) {
+      this.diveTimer -= dt;
+      const diving = this.enemies.filter(e => e.alive && e.state !== 'form').length;
+      if (this.diveTimer <= 0) {
+        this.diveTimer = Math.max(1.4, 4.2 - this.wave * 0.15) * (0.7 + Math.random() * 0.6) / this.mode.fireRate;
+        const ready = this.enemies.filter(e => e.alive && e.type === T_DIVER && e.state === 'form');
+        if (ready.length && diving < 1 + Math.floor(this.wave / 6) && p.alive) {
+          const e = ready[Math.floor(Math.random() * ready.length)];
+          e.state = 'dive';
+          e.t = 0;
+          e.targetX = p.x;
+          e.shot = false;
+          this.fx.ring(e.x, e.y, TYPE_COLORS[T_DIVER], 26, 0.3);
+        }
+      }
+    }
+    for (const e of this.enemies) {
+      if (!e.alive || e.minion) continue;
+      if (e.state === 'dive') {
+        e.t += dt;
+        e.y += (230 + this.wave * 6) * this.mode.shotSpeed * dt;
+        const goal = e.targetX + Math.sin(e.t * 4) * 55;
+        e.x += (goal - e.x) * Math.min(1, dt * 1.8);
+        if (!e.shot && e.y > 430) {
+          e.shot = true;
+          const a = Math.atan2(p.x - e.x, Math.max(60, PLAYER_Y - e.y));
+          const s = this.shotSpeed(260);
+          this.eBullets.push({ x: e.x, y: e.y + 12, vx: Math.sin(a) * s, vy: Math.cos(a) * s, t: 0 });
+        }
+        if (e.y + ENEMY_HH > BUNKER_Y) this.carveBunkers(e.x - ENEMY_HW, e.y - ENEMY_HH, e.x + ENEMY_HW, e.y + ENEMY_HH);
+        if (e.y > H + 30) { e.state = 'return'; e.y = -30; }
+      } else if (e.state === 'return') {
+        const tx = this.form.ox + e.col * CELL_W, ty = this.form.oy + e.row * CELL_H;
+        const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+        const step = 260 * dt;
+        if (d <= step) { e.state = 'form'; e.x = tx; e.y = ty; }
+        else { e.x += (dx / d) * step; e.y += (dy / d) * step; }
+      }
+    }
+  }
+
+  spawnMinion(x, y) {
+    this.enemies.push({ type: 1, hp: 1, alive: true, state: 'minion', minion: true, x, y, baseX: x, t: Math.random() * 3, fireT: 1 + Math.random() * 2, hit: 0 });
+    this.fx.ring(x, y, TYPE_COLORS[1], 24, 0.3);
+  }
+
+  updateMinions(dt, canShoot) {
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (!e.alive || !e.minion) continue;
+      e.t += dt;
+      e.y += 55 * dt;
+      e.x = Math.max(20, Math.min(W - 20, e.baseX + Math.sin(e.t * 1.8) * 60));
+      e.fireT -= dt;
+      if (canShoot && e.fireT <= 0 && e.y < 600) {
+        e.fireT = (2.4 + Math.random() * 1.5) / this.mode.fireRate;
+        this.eBullets.push({ x: e.x, y: e.y + 12, vx: 0, vy: this.shotSpeed(220), t: 0 });
+      }
+      if (e.y + ENEMY_HH > BUNKER_Y) this.carveBunkers(e.x - ENEMY_HW, e.y - ENEMY_HH, e.x + ENEMY_HW, e.y + ENEMY_HH);
+      if (e.y > H + 20) e.alive = false;
+    }
+    if (this.enemies.length > 30) this.enemies = this.enemies.filter(e => e.alive || !e.minion);
+  }
+
   updateEnemyFire(dt) {
+    if (this.boss) return;
     this.fireTimer -= dt;
     if (this.fireTimer > 0) return;
     const interval = Math.max(0.42, 1.25 - (this.wave - 1) * 0.07) / this.mode.fireRate;
@@ -200,7 +351,7 @@ export class Game {
 
     const bottoms = new Map();
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.state !== 'form') continue;
       const cur = bottoms.get(e.col);
       if (!cur || e.row > cur.row) bottoms.set(e.col, e);
     }
@@ -212,8 +363,54 @@ export class Game {
     } else {
       s = list[Math.floor(Math.random() * list.length)];
     }
-    const sp = Math.min(420, 230 + this.wave * 8) * this.mode.shotSpeed;
-    this.eBullets.push({ x: s.x, y: s.y + 12, vy: sp, t: 0 });
+    const sp = Math.min(420, 230 + this.wave * 8);
+    this.eBullets.push({ x: s.x, y: s.y + 12, vx: 0, vy: this.shotSpeed(sp), t: 0 });
+  }
+
+  // ---------- Power-ups ----------
+
+  maybeDrop(x, y) {
+    if (this.powerups.length >= 2) return;
+    if (Math.random() >= DROP_CHANCE[this.mode.id]) return;
+    this.dropPowerup(x, y);
+  }
+
+  dropPowerup(x, y) {
+    const p = this.player;
+    // Nicht ständig dasselbe: aktive Power-ups seltener anbieten
+    const pool = [
+      ['triple', p.triple > 3 ? 1 : 4],
+      ['shield', p.shield ? 0.5 : 3],
+      ['laser', p.laser > 0 ? 1 : 3],
+    ];
+    let r = Math.random() * pool.reduce((s, [, w]) => s + w, 0);
+    let kind = pool[0][0];
+    for (const [k, w] of pool) { if ((r -= w) <= 0) { kind = k; break; } }
+    this.powerups.push({ x: Math.max(20, Math.min(W - 20, x)), y, kind, t: 0 });
+  }
+
+  updatePowerups(dt) {
+    const p = this.player;
+    for (const u of this.powerups) {
+      u.t += dt;
+      u.y += 105 * dt;
+      if (p.alive && this.phase !== 'over' && Math.abs(u.x - p.x) < 26 && Math.abs(u.y - PLAYER_Y) < 24) {
+        u.taken = true;
+        this.applyPowerup(u.kind);
+      }
+    }
+    this.powerups = this.powerups.filter(u => !u.taken && u.y < H + 20);
+  }
+
+  applyPowerup(kind) {
+    const p = this.player;
+    const def = POWERUPS[kind];
+    if (kind === 'triple') p.triple = def.duration;
+    if (kind === 'laser') p.laser = def.duration;
+    if (kind === 'shield') p.shield = true;
+    this.addScore(100);
+    this.fx.text(p.x, PLAYER_Y - 44, def.label, def.color, 1.3);
+    this.fx.ring(p.x, PLAYER_Y, def.color, 46, 0.4);
   }
 
   // ---------- Treffer ----------
@@ -233,34 +430,68 @@ export class Game {
       for (const e of this.enemies) {
         if (e.alive && Math.abs(b.x - e.x) < ENEMY_HW && Math.abs(b.y - e.y) < ENEMY_HH) {
           b.dead = true;
-          this.killEnemy(e);
+          this.damageEnemy(e, 1);
           break;
         }
       }
-      if (!b.dead && (this.hitBunker(b.x, b.y) || this.hitBunker(b.x, b.y + 6))) b.dead = true;
+      if (b.dead) continue;
+      if (this.boss && this.boss.hitAt(b.x, b.y)) {
+        b.dead = true;
+        this.fx.burst(b.x, b.y, COLORS.white, 3, 90, 0.2, 2);
+        continue;
+      }
+      if (this.hitBunker(b.x, b.y) || this.hitBunker(b.x, b.y + 6)) b.dead = true;
     }
 
+    const canHit = p.alive && p.invuln <= 0 && this.phase !== 'over';
     for (const b of this.eBullets) {
       if (b.dead) continue;
       if (this.hitBunker(b.x, b.y + 8) || this.hitBunker(b.x, b.y + 2)) { b.dead = true; continue; }
-      if (p.alive && p.invuln <= 0 && this.phase !== 'over' &&
-          Math.abs(b.x - p.x) < 15 && b.y + 8 > PLAYER_Y - 12 && b.y - 8 < PLAYER_Y + 10) {
+      if (canHit && Math.abs(b.x - p.x) < 15 && b.y + 8 > PLAYER_Y - 12 && b.y - 8 < PLAYER_Y + 10) {
         b.dead = true;
         this.playerHit();
+        if (!p.alive) break;
+      }
+    }
+
+    // Zusammenstoß mit herabstürzenden Gegnern
+    if (p.alive && p.invuln <= 0 && this.phase !== 'over') {
+      for (const e of this.enemies) {
+        if (e.alive && e.state !== 'form' && Math.abs(e.x - p.x) < 24 && Math.abs(e.y - PLAYER_Y) < 20) {
+          this.killEnemy(e);
+          this.playerHit();
+          break;
+        }
       }
     }
   }
 
+  damageEnemy(e, n) {
+    e.hp -= n;
+    if (e.hp > 0) {
+      e.hit = 0.12;
+      this.fx.burst(e.x, e.y, COLORS.white, 6, 120, 0.25, 2);
+      this.fx.burst(e.x, e.y, TYPE_COLORS[e.type], 6, 150, 0.35, 2);
+      return;
+    }
+    this.killEnemy(e);
+  }
+
   killEnemy(e) {
+    if (!e.alive) return;
     e.alive = false;
     const color = TYPE_COLORS[e.type];
-    this.addScore(POINTS[e.type]);
+    let pts = e.minion ? MINION_POINTS : POINTS[e.type];
+    if (e.state === 'dive') pts *= 2;
+    this.addScore(pts);
+    if (e.state === 'dive') this.fx.text(e.x, e.y - 18, String(pts), color, 0.9);
     this.fx.burst(e.x, e.y, color, 22, 230, 0.7, 3);
     this.fx.burst(e.x, e.y, COLORS.white, 6, 120, 0.3, 2);
     this.fx.ring(e.x, e.y, color);
     this.fx.shake(0.12);
+    if (!e.minion || Math.random() < 0.5) this.maybeDrop(e.x, e.y);
 
-    if (this.enemies.every(x => !x.alive) && ['play', 'intro', 'dying'].includes(this.phase)) {
+    if (!this.boss && this.enemies.every(x => !x.alive) && ['play', 'intro', 'dying'].includes(this.phase)) {
       const bonus = 100 * this.wave;
       this.addScore(bonus);
       this.eBullets.length = 0;
@@ -270,20 +501,75 @@ export class Game {
     }
   }
 
+  bossDefeated(boss) {
+    this.addScore(boss.points);
+    this.eBullets.length = 0;
+    for (const e of this.enemies) {
+      if (e.alive) { e.alive = false; this.fx.burst(e.x, e.y, TYPE_COLORS[e.type], 12, 160, 0.5, 2); }
+    }
+    for (let i = 0; i < 14; i++) {
+      this.blasts.push({
+        delay: i * 0.11,
+        x: boss.x + (Math.random() - 0.5) * boss.hw * 1.6,
+        y: boss.y + (Math.random() - 0.5) * boss.hh * 1.6,
+        color: i % 3 ? boss.color : COLORS.white,
+      });
+    }
+    this.blasts.push({ delay: 1.6, x: boss.x, y: boss.y, color: boss.color, big: true });
+    this.dropPowerup(boss.x, boss.y);
+    if (['play', 'intro', 'dying'].includes(this.phase)) {
+      this.phase = 'cleared';
+      this.phaseT = 3.4;
+    }
+    this.banner = { text: 'BOSS DEFEATED', sub: `+${boss.points}`, t: 0, dur: 2.6 };
+  }
+
+  updateBlasts(dt) {
+    if (!this.blasts.length) return;
+    for (const b of this.blasts) {
+      b.delay -= dt;
+      if (b.delay > 0) continue;
+      b.done = true;
+      if (b.big) {
+        this.fx.burst(b.x, b.y, b.color, 80, 420, 1.4, 4);
+        this.fx.burst(b.x, b.y, COLORS.white, 30, 260, 0.8, 3);
+        this.fx.ring(b.x, b.y, b.color, 200, 0.8);
+        this.fx.shake(0.9);
+        this.fx.flash = 1;
+        if (this.boss) this.boss.gone = true;
+      } else {
+        this.fx.burst(b.x, b.y, b.color, 18, 220, 0.6, 3);
+        this.fx.ring(b.x, b.y, b.color, 40, 0.35);
+        this.fx.shake(0.2);
+      }
+    }
+    this.blasts = this.blasts.filter(b => !b.done);
+  }
+
   addScore(n) {
     this.score += n;
     while (this.score >= this.nextLife) {
       this.nextLife += EXTRA_LIFE_EVERY;
       if (this.lives < MAX_LIVES) {
         this.lives++;
-        this.fx.text(this.player.x, PLAYER_Y - 40, '1UP', COLORS.teal, 1.4);
+        this.fx.text(this.player.x, PLAYER_Y - 70, '1UP', COLORS.teal, 1.4);
       }
     }
   }
 
   playerHit() {
     const p = this.player;
+    if (p.shield) {
+      p.shield = false;
+      p.invuln = 1.2;
+      this.fx.burst(p.x, PLAYER_Y, COLORS.teal, 26, 240, 0.6, 3);
+      this.fx.ring(p.x, PLAYER_Y, COLORS.teal, 60, 0.45);
+      this.fx.shake(0.3);
+      return;
+    }
     p.alive = false;
+    p.triple = 0;
+    p.laser = 0;
     this.lives--;
     this.fx.burst(p.x, PLAYER_Y, COLORS.cyan, 40, 320, 1.1, 4);
     this.fx.burst(p.x, PLAYER_Y, COLORS.white, 14, 200, 0.5, 3);
@@ -294,7 +580,7 @@ export class Game {
       this.phase = 'over';
       this.phaseT = 2.2;
       this.banner = { text: 'GAME OVER', sub: '', t: 0, dur: 2.2 };
-    } else {
+    } else if (this.phase !== 'cleared') {
       this.phase = 'dying';
       this.phaseT = 1.5;
     }
@@ -306,6 +592,8 @@ export class Game {
     p.x = W / 2;
     p.invuln = 2.2;
     this.eBullets.length = 0;
+    // Gegner, die gerade herabstürzen, kehren zurück
+    for (const e of this.enemies) if (e.alive && e.state === 'dive') { e.state = 'return'; e.y = Math.min(e.y, -30); }
     this.phase = 'play';
   }
 

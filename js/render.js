@@ -1,8 +1,9 @@
 // Zeichnen im Neon-Synthwave-Stil. Leuchtende Figuren werden einmal pro
 // Bildschirmgröße in kleine Bilder vorgerendert (Glow ist teuer), im
 // laufenden Spiel werden nur noch diese Bilder kopiert.
-import { W, H, HZ, PLAYER_Y, COLORS, TYPE_COLORS } from './config.js';
+import { W, H, HZ, PLAYER_Y, COLORS, TYPE_COLORS, POWERUPS, T_PANZER } from './config.js';
 import { BUNKER_COLS, BUNKER_ROWS, BCELL } from './game.js';
+import { HALO_RING, HALO_SEGMENTS } from './bosses.js';
 
 const TAU = Math.PI * 2;
 const FONT = '"Avenir Next", "Futura", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
@@ -93,7 +94,130 @@ const ENEMY_SHAPES = [
     g.moveTo(12, 0); g.lineTo(16, -4 - s);
     g.stroke();
   },
+  // 3: „Panzer“ – Schildträger, hält zwei Treffer aus
+  (g, f) => drawPanzer(g, f),
+  // 4: „Taucher“ – Pfeil, der sich auf das Schiff stürzt
+  (g, f) => {
+    const w = f ? 3 : 0;
+    g.beginPath();
+    g.moveTo(0, 12); g.lineTo(7, -2); g.lineTo(15, -8 + w); g.lineTo(5, -6);
+    g.lineTo(0, -11); g.lineTo(-5, -6); g.lineTo(-15, -8 + w); g.lineTo(-7, -2);
+    g.closePath();
+    g.stroke();
+    g.beginPath(); g.arc(0, -1, 2.6, 0, TAU); g.fill();
+  },
 ];
+
+function drawPanzer(g, f, cracked = false) {
+  g.beginPath();
+  g.moveTo(-12, -8); g.lineTo(12, -8); g.lineTo(14, 2); g.lineTo(0, 11); g.lineTo(-14, 2);
+  g.closePath();
+  g.stroke();
+  g.beginPath(); g.moveTo(-6, -3); g.lineTo(6, -3); g.lineTo(0, 5); g.closePath(); g.stroke();
+  const s = f ? 3 : 0;
+  g.beginPath();
+  g.moveTo(-12, -8); g.lineTo(-16, -13 + s);
+  g.moveTo(12, -8); g.lineTo(16, -13 + s);
+  g.stroke();
+  if (cracked) {
+    g.beginPath();
+    g.moveTo(-4, -8); g.lineTo(0, -2); g.lineTo(-3, 3); g.lineTo(2, 10);
+    g.stroke();
+  }
+}
+
+const POWER_ICONS = {
+  triple: g => {
+    g.beginPath();
+    g.moveTo(0, 6); g.lineTo(0, -7);
+    g.moveTo(-2, 6); g.lineTo(-7, -5);
+    g.moveTo(2, 6); g.lineTo(7, -5);
+    g.stroke();
+  },
+  shield: g => {
+    g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.stroke();
+    g.beginPath(); g.moveTo(0, -3); g.lineTo(3, 3); g.lineTo(-3, 3); g.closePath(); g.fill();
+  },
+  laser: g => {
+    g.beginPath();
+    g.moveTo(2, -9); g.lineTo(-3, 0); g.lineTo(2, 0); g.lineTo(-2, 9);
+    g.stroke();
+  },
+};
+
+function capsule(icon) {
+  return g => {
+    g.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + Math.PI / 6;
+      if (k) g.lineTo(Math.cos(a) * 14, Math.sin(a) * 14); else g.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+    }
+    g.closePath();
+    g.stroke();
+    icon(g);
+  };
+}
+
+// ---------- Bosse ----------
+
+function drawPrism(g) {
+  g.beginPath();
+  g.moveTo(0, -46); g.lineTo(64, 0); g.lineTo(0, 46); g.lineTo(-64, 0); g.closePath();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(0, -26); g.lineTo(34, 0); g.lineTo(0, 26); g.lineTo(-34, 0); g.closePath();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(0, -46); g.lineTo(0, -26); g.moveTo(64, 0); g.lineTo(34, 0);
+  g.moveTo(0, 46); g.lineTo(0, 26); g.moveTo(-64, 0); g.lineTo(-34, 0);
+  g.moveTo(-32, -23); g.lineTo(-17, -13); g.moveTo(32, -23); g.lineTo(17, -13);
+  g.moveTo(-32, 23); g.lineTo(-17, 13); g.moveTo(32, 23); g.lineTo(17, 13);
+  g.stroke();
+  g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.stroke();
+  g.beginPath(); g.arc(0, 0, 3.5, 0, TAU); g.fill();
+}
+
+function drawHydra(g, f) {
+  g.beginPath();
+  g.moveTo(-70, 8); g.bezierCurveTo(-70, -60, 70, -60, 70, 8);
+  g.closePath();
+  g.stroke();
+  g.beginPath(); g.moveTo(-48, 4); g.bezierCurveTo(-46, -36, 46, -36, 48, 4); g.stroke();
+  for (const x of [-22, 0, 22]) { g.beginPath(); g.arc(x, x ? -8 : -14, 4, 0, TAU); g.fill(); }
+  g.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const x0 = -70 + i * 20;
+    g.moveTo(x0, 8); g.quadraticCurveTo(x0 + 10, 17, x0 + 20, 8);
+  }
+  g.stroke();
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const x = -50 + i * 20;
+    const w = (i % 2 ? 1 : -1) * (f ? 7 : -7);
+    g.moveTo(x, 15); g.bezierCurveTo(x + w, 27, x - w, 39, x + w * 0.5, 54);
+  }
+  g.stroke();
+}
+
+function drawHaloCore(g) {
+  g.beginPath(); g.arc(0, 0, 24, 0, TAU); g.stroke();
+  g.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const a = (k * Math.PI) / 6;
+    const r = k % 2 ? 7 : 16;
+    if (k) g.lineTo(Math.cos(a) * r, Math.sin(a) * r); else g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.closePath();
+  g.stroke();
+  g.beginPath(); g.arc(0, 0, 3.5, 0, TAU); g.fill();
+}
+
+function drawHaloSegment(g) {
+  const half = (Math.PI / HALO_SEGMENTS) * 0.78;
+  g.beginPath();
+  g.arc(0, HALO_RING, HALO_RING, -Math.PI / 2 - half, -Math.PI / 2 + half);
+  g.stroke();
+}
 
 function drawShip(g) {
   g.beginPath();
@@ -130,6 +254,21 @@ export class Renderer {
     const rs = this.rs;
     this.enemySprites = ENEMY_SHAPES.map((draw, i) =>
       [0, 1].map(f => sprite(36, 28, rs, TYPE_COLORS[i], g => draw(g, f))));
+    this.panzerCracked = [0, 1].map(f => sprite(36, 28, rs, '#5f78c4', g => drawPanzer(g, f, true)));
+    this.powerSprites = Object.fromEntries(Object.entries(POWERUPS).map(([k, d]) =>
+      [k, sprite(30, 30, rs, d.color, capsule(POWER_ICONS[k]), { blur: 10, width: 2 })]));
+    this.powerIcons = Object.fromEntries(Object.entries(POWERUPS).map(([k, d]) =>
+      [k, sprite(20, 20, rs, d.color, POWER_ICONS[k], { blur: 5, width: 1.8 })]));
+    this.shieldSprite = sprite(60, 60, rs, COLORS.teal, g => { g.beginPath(); g.arc(0, 0, 27, 0, TAU); g.stroke(); }, { blur: 10, width: 1.6 });
+    this.bossSprites = {
+      prism: [sprite(132, 96, rs, COLORS.violet, drawPrism, { blur: 16, width: 2.6 }),
+              sprite(132, 96, rs, COLORS.magenta, drawPrism, { blur: 20, width: 2.6 })],
+      hydra: [0, 1].map(f => sprite(150, 112, rs, COLORS.pink, g => drawHydra(g, f), { blur: 16, width: 2.6 })),
+      hydraRage: [0, 1].map(f => sprite(150, 112, rs, COLORS.red, g => drawHydra(g, f), { blur: 20, width: 2.6 })),
+      haloCore: [sprite(56, 56, rs, COLORS.orange, drawHaloCore, { blur: 16, width: 2.4 }),
+                 sprite(56, 56, rs, COLORS.red, drawHaloCore, { blur: 20, width: 2.4 })],
+      haloSeg: sprite(44, 16, rs, COLORS.orange, drawHaloSegment, { blur: 10, width: 4 }),
+    };
     this.shipSprite = sprite(40, 30, rs, COLORS.cyan, drawShip, { blur: 12 });
     this.lifeSprite = sprite(40, 30, rs, COLORS.cyan, drawShip, { blur: 6 });
     this.pBulletSprite = sprite(4, 18, rs, COLORS.cyan, g => {
@@ -333,13 +472,24 @@ export class Renderer {
 
     const frames = this.enemySprites;
     for (const e of game.enemies) {
-      if (e.alive) this.blit(frames[e.type][game.frame], e.x, e.y);
+      if (!e.alive) continue;
+      const f = e.minion ? Math.floor(e.t * 3) % 2 : game.frame;
+      const s = e.type === T_PANZER && e.hp === 1 ? this.panzerCracked[f] : frames[e.type][f];
+      this.blitFlash(s, e.x, e.y, e.hit > 0 ? 1 : 0);
+    }
+
+    if (game.boss && !game.boss.gone) this.drawBoss(game.boss);
+
+    for (const u of game.powerups) {
+      const pulse = 1 + Math.sin(u.t * 8) * 0.06;
+      this.blit(this.powerSprites[u.kind], u.x, u.y, pulse);
     }
 
     for (const b of game.pBullets) this.blit(this.pBulletSprite, b.x, b.y);
     for (const b of game.eBullets) this.blit(this.eBulletSprites[Math.floor(b.t * 12) % 2], b.x, b.y);
 
     const p = game.player;
+    if (p.alive && p.laser > 0 && p.firing) this.drawLaser(p.x);
     if (p.alive && !(p.invuln > 0 && Math.floor(game.time * 14) % 2)) {
       // Triebwerk
       ctx.save();
@@ -359,6 +509,81 @@ export class Renderer {
       this.blit(this.shipSprite, 0, 0);
       ctx.restore();
     }
+    if (p.alive && p.shield) {
+      ctx.save();
+      ctx.globalAlpha = 0.55 + Math.sin(game.time * 6) * 0.25;
+      this.blit(this.shieldSprite, p.x, PLAYER_Y - 2);
+      ctx.restore();
+    }
+  }
+
+  blitFlash(s, x, y, flash) {
+    this.blit(s, x, y);
+    if (flash > 0) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(1, flash);
+      this.blit(s, x, y);
+      this.blit(s, x, y);
+      ctx.restore();
+    }
+  }
+
+  drawLaser(x) {
+    const ctx = this.ctx;
+    const top = 0, bottom = PLAYER_Y - 16;
+    const k = 0.75 + Math.random() * 0.25;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(x - 14, 0, x + 14, 0);
+    g.addColorStop(0, 'rgba(255,243,92,0)');
+    g.addColorStop(0.5, `rgba(255,243,92,${0.55 * k})`);
+    g.addColorStop(1, 'rgba(255,243,92,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 14, top, 28, bottom - top);
+    ctx.fillStyle = `rgba(255,255,235,${0.85 * k})`;
+    ctx.fillRect(x - 1.6, top, 3.2, bottom - top);
+    ctx.restore();
+  }
+
+  drawBoss(b) {
+    const ctx = this.ctx;
+    let x = b.x, y = b.y;
+    ctx.save();
+    if (b.dead) {
+      // stirbt: zittern und flackern bis zur großen Explosion
+      x += (Math.random() - 0.5) * 10;
+      y += (Math.random() - 0.5) * 10;
+      ctx.globalAlpha = 0.5 + Math.random() * 0.5;
+    }
+    const flash = b.flash > 0 ? 1 : 0;
+    const rage = b.enraged ? 1 : 0;
+    if (b.name === 'PRISM') {
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(b.t * 0.9) * 0.08);
+      this.blitFlash(this.bossSprites.prism[rage], 0, 0, flash);
+    } else if (b.name === 'HYDRA') {
+      const f = Math.floor(b.t * 3) % 2;
+      this.blitFlash((rage ? this.bossSprites.hydraRage : this.bossSprites.hydra)[f], x, y, flash);
+    } else {
+      const seg = this.bossSprites.haloSeg;
+      for (let i = 0; i < HALO_SEGMENTS; i++) {
+        const hp = b.segments[i];
+        if (hp <= 0) continue;
+        const a = b.rot + ((i + 0.5) * TAU) / HALO_SEGMENTS;
+        ctx.save();
+        ctx.translate(x + Math.cos(a) * HALO_RING, y + Math.sin(a) * HALO_RING);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.globalAlpha *= 0.4 + 0.2 * hp;
+        this.blit(seg, 0, 0);
+        ctx.restore();
+      }
+      ctx.translate(x, y);
+      ctx.rotate(-b.rot * 1.5);
+      this.blitFlash(this.bossSprites.haloCore[rage], 0, 0, flash);
+    }
+    ctx.restore();
   }
 
   drawFx(fx) {
@@ -387,10 +612,41 @@ export class Renderer {
     this.text('HI', W / 2, 24, 12, COLORS.magenta, 'center', 6, 0.75);
     this.text(String(Math.max(hiScore, game.score)).padStart(6, '0'), W / 2, 46, 22, COLORS.magenta, 'center', 10);
 
-    const shown = Math.min(game.lives, 6);
+    const shown = Math.min(game.lives, 5);
     for (let i = 0; i < shown; i++) this.blit(this.lifeSprite, W - 76 - i * 24, 28, 0.5);
-    if (game.lives > 6) this.text(`+${game.lives - 6}`, W - 76 - 6 * 24, 28, 12, COLORS.cyan, 'right', 4);
+    if (game.lives > 5) this.text(`+${game.lives - 5}`, W - 66 - 5 * 24, 28, 12, COLORS.cyan, 'right', 4);
     this.text(`WAVE ${game.wave}`, W - 66, 52, 12, COLORS.orange, 'right', 6, 0.85);
+
+    const b = game.boss;
+    if (b && !b.dead) {
+      const ctx = this.ctx;
+      const bw = 300, bx = (W - bw) / 2, by = 82;
+      const shown = b.entering ? Math.min(1, (b.y + 140) / (b.targetY + 140)) : b.hp / b.maxHp;
+      this.text(b.name, bx, by - 10, 12, b.enraged ? COLORS.red : b.color, 'left', 6, 0.9);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(bx, by, bw, 6);
+      ctx.save();
+      ctx.shadowColor = b.enraged ? COLORS.red : b.color;
+      ctx.shadowBlur = 10 * this.rs;
+      ctx.fillStyle = b.enraged ? COLORS.red : b.color;
+      ctx.fillRect(bx, by, bw * Math.max(0, shown), 6);
+      ctx.restore();
+    }
+
+    // aktive Power-ups unten links
+    const p = game.player;
+    let px = 20;
+    for (const [kind, left, max] of [['triple', p.triple, POWERUPS.triple.duration], ['laser', p.laser, POWERUPS.laser.duration]]) {
+      if (left <= 0) continue;
+      this.blit(this.powerIcons[kind], px + 8, 938, 0.9);
+      const ctx = this.ctx;
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(px + 22, 935, 60, 5);
+      ctx.fillStyle = POWERUPS[kind].color;
+      ctx.fillRect(px + 22, 935, 60 * (left / max), 5);
+      px += 100;
+    }
+    if (p.shield) this.blit(this.powerIcons.shield, px + 8, 938, 0.9);
   }
 
   drawBanner(b) {
@@ -402,7 +658,10 @@ export class Renderer {
     ctx.save();
     ctx.translate(W / 2, H * 0.47);
     ctx.scale(scale, scale);
-    this.text(b.text, 0, 0, 52, COLORS.magenta, 'center', 22, alpha);
+    const color = b.warn ? COLORS.red : COLORS.magenta;
+    const blink = b.warn && Math.floor(b.t * 6) % 2 ? 0.45 : 1;
+    const size = b.text.length > 10 ? 42 : 52;
+    this.text(b.text, 0, 0, size, color, 'center', 22, alpha * blink);
     if (b.sub) this.text(b.sub, 0, 46, 22, COLORS.cyan, 'center', 10, alpha * (k > 0.1 ? 1 : 0));
     ctx.restore();
   }

@@ -242,13 +242,17 @@ h2.neon {
 
 .help {
   text-align: left;
-  font-size: calc(var(--u) * 16);
-  line-height: 1.45;
+  font-size: calc(var(--u) * 15);
+  line-height: 1.4;
   max-width: calc(var(--u) * 440);
 }
 
 .help p { margin: 0 0 calc(var(--u) * 12); }
 .help b { color: var(--cyan); }
+.help .pu { font-weight: 700; white-space: nowrap; }
+.help .pu-triple { color: var(--orange); }
+.help .pu-shield { color: var(--teal); }
+.help .pu-laser { color: #fff35c; }
 
 kbd {
   display: inline-block;
