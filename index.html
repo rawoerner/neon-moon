@@ -33,6 +33,10 @@
         <button class="link" data-go="scores">Bestenliste</button>
         <button class="link" data-go="help">So wird gespielt</button>
       </div>
+      <div class="row toggles">
+        <button class="toggle" data-toggle="music">Musik: an</button>
+        <button class="toggle" data-toggle="sfx">Effekte: an</button>
+      </div>
     </section>
 
     <section id="help" class="screen hidden">
@@ -40,6 +44,7 @@
       <div class="help">
         <p><b>Ziel:</b> Schieß den Schwarm ab, bevor er unten ankommt. Jede Welle wird schneller.</p>
         <p><b>Handy:</b> Finger aufs Spielfeld legen und seitlich wischen. Solange der Finger liegt, schießt du automatisch.</p>
+        <p><b>Ton:</b> Musik und Effekte lassen sich im Menü und in der Pause einzeln abschalten. Auf dem iPhone bleibt das Spiel stumm, wenn der Lautlos-Schalter an ist.</p>
         <p><b>Mac/PC:</b> <kbd>←</kbd> <kbd>→</kbd> oder <kbd>A</kbd> <kbd>D</kbd> bewegen, <kbd>Leertaste</kbd> halten zum Schießen, <kbd>P</kbd> oder <kbd>Esc</kbd> für Pause.</p>
         <p><b>Deckungen</b> fangen Schüsse ab, auch deine eigenen. Sie werden mit jedem Treffer kleiner.</p>
         <p><b>Gegner:</b> Die eisblauen <b>Panzer</b> halten zwei Treffer aus. Die orangeroten <b>Taucher</b> stürzen sich auf dich. Wer einen im Sturzflug erwischt, bekommt doppelte Punkte.</p>
@@ -47,7 +52,8 @@
            <span class="pu pu-triple">Dreifachschuss</span> für 12 Sekunden ·
            <span class="pu pu-shield">Schild</span> fängt einen Treffer ab ·
            <span class="pu pu-laser">Laser</span> für 6 Sekunden, durchschlägt ganze Reihen</p>
-        <p><b>Bosse</b> warten in Welle 5, 10 und 15. Ab halber Energie werden sie wütend und greifen härter an.</p>
+        <p><b>Bosse</b> warten in Welle 5, 10 und 15. Ab halber Energie werden sie wütend und greifen härter an. In <b>Welle 20</b> steigt der Mond selbst auf. Achte auf rote Linien, dort schlägt gleich ein Strahl ein.</p>
+        <p><b>Loop 2:</b> Nach dem Sieg über den Mond geht es auf Wunsch von vorn weiter, schneller und mit Punkte ×1,5 (Loop 3: ×2 …).</p>
         <p><b>Punkte:</b> obere Reihe 150, Mitte 100, unten 50, Panzer 250, Taucher 200, dazu ein Bonus für jede Welle. Alle 10.000 Punkte gibt es ein Extraleben.</p>
         <p><b>Entspannt:</b> 5 Leben, langsamere Schüsse. Nach Game Over geht es ab dem letzten Abschnitt (Welle 1, 6, 11, 16) weiter, beim Boss direkt am Boss.<br>
            <b>Arcade:</b> 3 Leben, kein Weiterspielen. Beide Stufen haben eine eigene Bestenliste.</p>
@@ -69,16 +75,27 @@
     <section id="pause" class="screen hidden">
       <h2 class="neon">PAUSE</h2>
       <button class="primary" data-action="resume">Weiter</button>
+      <div class="row toggles">
+        <button class="toggle" data-toggle="music">Musik: an</button>
+        <button class="toggle" data-toggle="sfx">Effekte: an</button>
+      </div>
       <button class="link" data-action="quit">Aufgeben</button>
     </section>
 
     <section id="gameover" class="screen hidden">
-      <h2 class="neon">GAME OVER</h2>
+      <h2 class="neon" id="goTitle">GAME OVER</h2>
       <p class="stats"><span id="goMode"></span> · Welle <span id="goWave"></span></p>
       <p class="big-score" id="goScore">0</p>
 
+      <div class="step hidden" data-step="victory">
+        <p class="record">Du hast den Mond besiegt!</p>
+        <button class="primary" data-action="nextLoop"><span>Weiter in Loop <b id="nextLoopNo">2</b> · Punkte ×<b id="nextLoopMult">1,5</b></span></button>
+        <p class="note">Alles von vorn, aber schneller. Du bekommst ein Extraleben dazu.</p>
+        <button class="link" data-action="finish">Beenden &amp; eintragen</button>
+      </div>
+
       <div class="step" data-step="continue">
-        <button class="primary" data-action="continue">Weiterspielen ab Welle <span id="continueWave">1</span></button>
+        <button class="primary" data-action="continue"><span>Weiterspielen ab Welle <b id="continueWave">1</b></span></button>
         <button class="link" data-action="finish">Beenden &amp; eintragen</button>
       </div>
 

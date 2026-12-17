@@ -186,6 +186,8 @@ button {
   box-shadow: 0 0 calc(var(--u) * 14) rgba(255, 61, 242, 0.5), inset 0 0 calc(var(--u) * 14) rgba(255, 61, 242, 0.2);
 }
 
+.primary b { font-weight: inherit; }
+
 .primary {
   font-size: calc(var(--u) * 20);
   font-weight: 700;
@@ -215,6 +217,22 @@ button {
 }
 
 .link:hover, .link:focus-visible { color: #fff; outline: none; }
+
+.toggles { gap: calc(var(--u) * 10); }
+
+.toggle {
+  padding: calc(var(--u) * 6) calc(var(--u) * 14);
+  border-radius: 999px;
+  border: calc(var(--u) * 1.5) solid rgba(61, 245, 255, 0.55);
+  background: rgba(10, 4, 30, 0.6);
+  color: #dffcff;
+  font-size: calc(var(--u) * 14);
+}
+
+.toggle.off {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.45);
+}
 
 .row {
   display: flex;
@@ -297,7 +315,7 @@ kbd {
 
 .list li {
   display: grid;
-  grid-template-columns: 2.4em 1fr auto 3.2em;
+  grid-template-columns: 2.4em 1fr auto 4.4em;
   gap: calc(var(--u) * 8);
   padding: calc(var(--u) * 6) calc(var(--u) * 10);
   border-bottom: 1px solid rgba(166, 107, 255, 0.18);

@@ -35,10 +35,10 @@ const localScoreStore = {
     const list = await this.top(mode);
     return list.length < MAX_ENTRIES || score > list[list.length - 1].score;
   },
-  async submit(mode, { name, score, wave }) {
+  async submit(mode, { name, score, wave, loop = 1, won = false }) {
     const data = load();
     const list = clean(data[mode]);
-    const entry = { name, score, wave, date: Date.now() };
+    const entry = { name, score, wave, loop, won, date: Date.now() };
     list.push(entry);
     list.sort((a, b) => b.score - a.score);
     data[mode] = list.slice(0, MAX_ENTRIES);

@@ -35,10 +35,11 @@ export const MODES = {
 // Gegnertypen: 0 Stachler, 1 Qualle, 2 Kristall, 3 Panzer (2 Treffer), 4 Taucher (stürzt sich herab)
 export const T_PANZER = 3;
 export const T_DIVER = 4;
+export const T_ROCK = 5;   // Gesteinsbrocken des Mondes
 export const ROW_TYPES = [0, 1, 1, 2, 2];     // Grundtyp je Reihe (0 = oben)
-export const POINTS = [150, 100, 50, 250, 200];
+export const POINTS = [150, 100, 50, 250, 200, 100];
 export const MINION_POINTS = 50;
-export const TYPE_COLORS = [COLORS.magenta, COLORS.violet, COLORS.orange, COLORS.ice, COLORS.ember];
+export const TYPE_COLORS = [COLORS.magenta, COLORS.violet, COLORS.orange, COLORS.ice, COLORS.ember, '#c9a7ff'];
 
 // Power-ups
 export const POWERUPS = {
@@ -53,5 +54,4 @@ export const MAX_LIVES = 9;
 export const PLAYER_FIRE_COOLDOWN = 0.28; // gleiche Feuerrate für Touch und Tastatur
 export const PLAYER_SPEED = 360;
 export const TOUCH_SENSITIVITY = 1.25;
-export const BOSS_EVERY = 5;               // Welle 5, 10, 15: Zwischenboss; Welle 20: Mond (Etappe 3)
-export const LAST_MID_BOSS = 15;
+export const BOSS_EVERY = 5;               // Welle 5, 10, 15: Zwischenboss; Welle 20: der Mond

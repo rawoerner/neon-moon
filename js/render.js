@@ -3,7 +3,41 @@
 // laufenden Spiel werden nur noch diese Bilder kopiert.
 import { W, H, HZ, PLAYER_Y, COLORS, TYPE_COLORS, POWERUPS, T_PANZER } from './config.js';
 import { BUNKER_COLS, BUNKER_ROWS, BCELL } from './game.js';
-import { HALO_RING, HALO_SEGMENTS } from './bosses.js';
+import { HALO_RING, HALO_SEGMENTS, MOON_R, MOON_SKY, Moon } from './bosses.js';
+
+const MOON_PALETTES = {
+  normal: { glow: '#ff4fd8', stops: ['#fff3fb', '#ffb2ef', '#c46cff', '#6c35ff'], crater: 'rgba(110, 30, 160, 0.22)' },
+  blood:  { glow: '#ff3050', stops: ['#ffeae2', '#ff9d8c', '#e0304e', '#7a0f3a'], crater: 'rgba(120, 10, 40, 0.25)' },
+};
+
+// Der große gestreifte Mond, einmal vorgerendert (Radius MOON_SKY.r)
+function moonCanvas(rs, palette) {
+  const mr = MOON_SKY.r, pad = 90;
+  const size = (mr + pad) * 2;
+  const c = makeCanvas(size * rs, size * rs);
+  const m = c.getContext('2d');
+  m.setTransform(rs, 0, 0, rs, (mr + pad) * rs, (mr + pad) * rs);
+  m.shadowColor = palette.glow;
+  m.shadowBlur = 70 * rs;
+  const fill = m.createRadialGradient(-50, -70, 10, 0, 0, mr);
+  palette.stops.forEach((col, i) => fill.addColorStop([0, 0.35, 0.75, 1][i], col));
+  m.fillStyle = fill;
+  m.beginPath(); m.arc(0, 0, mr, 0, TAU); m.fill();
+  m.shadowBlur = 0;
+  m.fillStyle = palette.crater;
+  for (const [x, y, r] of [[-60, -40, 26], [40, -85, 16], [70, -10, 22], [-20, 30, 12], [-95, 20, 10], [20, -30, 9]]) {
+    m.beginPath(); m.arc(x, y, r, 0, TAU); m.fill();
+  }
+  // Synthwave-Streifen in der unteren Hälfte
+  m.globalCompositeOperation = 'destination-out';
+  let y = 30;
+  for (let i = 0; y < mr; i++) {
+    const h = 3 + i * 1.6;
+    m.fillRect(-mr - 2, y, mr * 2 + 4, h);
+    y += h + 14 - i * 1.2;
+  }
+  return { c, w: size, h: size };
+}
 
 const TAU = Math.PI * 2;
 const FONT = '"Avenir Next", "Futura", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
@@ -279,11 +313,29 @@ export class Renderer {
       g.moveTo(0, -8); g.lineTo(3 * m, -4); g.lineTo(-3 * m, 0); g.lineTo(3 * m, 4); g.lineTo(0, 8);
       g.stroke();
     }, { blur: 8, width: 2 }));
-    this.sky = this.buildSky();
+    this.skies = {};
+    this.moonSprites = { normal: moonCanvas(rs, MOON_PALETTES.normal), blood: moonCanvas(rs, MOON_PALETTES.blood) };
+    this.satSprite = sprite(30, 24, rs, COLORS.pink, g => {
+      g.beginPath(); g.arc(0, 0, 10, 0.5, TAU - 0.5); g.arc(5, 0, 7, TAU - 0.9, 0.9, true); g.closePath(); g.stroke();
+      g.beginPath(); g.moveTo(-14, 0); g.lineTo(-10, 0); g.stroke();
+    }, { blur: 10, width: 2 });
+    this.rockSprites = [0, 1].map(dmg => sprite(32, 32, rs, dmg ? '#8d74c4' : TYPE_COLORS[5], g => {
+      g.beginPath();
+      const pts = [[0, -13], [9, -9], [13, 0], [8, 10], [-2, 13], [-11, 7], [-13, -3], [-7, -11]];
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.stroke();
+      g.beginPath(); g.arc(-3, -2, 3, 0, TAU); g.arc(5, 4, 2, 0, TAU); g.stroke();
+      if (dmg) { g.beginPath(); g.moveTo(-6, -11); g.lineTo(0, 0); g.lineTo(-4, 9); g.stroke(); }
+    }, { blur: 8, width: 2 }));
     this.bunkerPad = 8;
   }
 
-  buildSky() {
+  getSky(variant) {
+    return this.skies[variant] ??= this.buildSky(variant);
+  }
+
+  buildSky(variant) {
     const rs = this.rs;
     const c = makeCanvas(W * rs, H * rs);
     const g = c.getContext('2d');
@@ -291,47 +343,19 @@ export class Renderer {
 
     const sky = g.createLinearGradient(0, 0, 0, HZ);
     sky.addColorStop(0, '#03010a');
-    sky.addColorStop(0.55, '#10032a');
-    sky.addColorStop(1, '#3a0a52');
+    sky.addColorStop(0.55, variant === 'blood' ? '#1c0320' : '#10032a');
+    sky.addColorStop(1, variant === 'blood' ? '#4a0a2e' : '#3a0a52');
     g.fillStyle = sky;
     g.fillRect(0, 0, W, HZ);
 
-    // Mond auf eigenem Bild, damit die Streifen nur ihn ausschneiden
-    const mx = W / 2, my = 500, mr = 172;
-    const moonPad = 90;
-    const mc = makeCanvas((mr * 2 + moonPad * 2) * rs, (mr * 2 + moonPad * 2) * rs);
-    const m = mc.getContext('2d');
-    m.setTransform(rs, 0, 0, rs, (mr + moonPad) * rs, (mr + moonPad) * rs);
-    m.shadowColor = '#ff4fd8';
-    m.shadowBlur = 70 * rs;
-    const fill = m.createRadialGradient(-50, -70, 10, 0, 0, mr);
-    fill.addColorStop(0, '#fff3fb');
-    fill.addColorStop(0.35, '#ffb2ef');
-    fill.addColorStop(0.75, '#c46cff');
-    fill.addColorStop(1, '#6c35ff');
-    m.fillStyle = fill;
-    m.beginPath(); m.arc(0, 0, mr, 0, TAU); m.fill();
-    m.shadowBlur = 0;
-    // Krater
-    m.fillStyle = 'rgba(110, 30, 160, 0.22)';
-    for (const [x, y, r] of [[-60, -40, 26], [40, -85, 16], [70, -10, 22], [-20, 30, 12], [-95, 20, 10], [20, -30, 9]]) {
-      m.beginPath(); m.arc(x, y, r, 0, TAU); m.fill();
+    if (variant !== 'none') {
+      const moon = this.moonSprites[variant];
+      g.save();
+      g.beginPath(); g.rect(0, 0, W, HZ); g.clip();
+      g.globalAlpha = 0.8;
+      g.drawImage(moon.c, MOON_SKY.x - moon.w / 2, MOON_SKY.y - moon.h / 2, moon.w, moon.h);
+      g.restore();
     }
-    // Synthwave-Streifen in der unteren Hälfte
-    m.globalCompositeOperation = 'destination-out';
-    let y = 30;
-    for (let i = 0; y < mr; i++) {
-      const h = 3 + i * 1.6;
-      m.fillRect(-mr - 2, y, mr * 2 + 4, h);
-      y += h + 14 - i * 1.2;
-    }
-    m.globalCompositeOperation = 'source-over';
-
-    g.save();
-    g.beginPath(); g.rect(0, 0, W, HZ); g.clip();
-    g.globalAlpha = 0.8;
-    g.drawImage(mc, mx - mr - moonPad, my - mr - moonPad, (mr + moonPad) * 2, (mr + moonPad) * 2);
-    g.restore();
 
     // Boden
     const floor = g.createLinearGradient(0, HZ, 0, H);
@@ -402,6 +426,7 @@ export class Renderer {
   // ---------- Bild zeichnen ----------
 
   draw(dt, game, fx, hiScore) {
+    const sky = this.getSky(game ? game.skyVariant : 'normal');
     const ctx = this.ctx;
     this.t += dt;
     ctx.setTransform(this.rs, 0, 0, this.rs, 0, 0);
@@ -409,7 +434,7 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(sx * 0.4, sy * 0.4);
-    ctx.drawImage(this.sky, -20, -20, W + 40, H + 40);
+    ctx.drawImage(sky, -20, -20, W + 40, H + 40);
     this.drawStars(dt);
     this.drawGrid();
     ctx.restore();
@@ -473,6 +498,14 @@ export class Renderer {
     const frames = this.enemySprites;
     for (const e of game.enemies) {
       if (!e.alive) continue;
+      if (e.rock) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(e.rot);
+        this.blitFlash(this.rockSprites[e.hp < 2 ? 1 : 0], 0, 0, e.hit > 0 ? 1 : 0);
+        ctx.restore();
+        continue;
+      }
       const f = e.minion ? Math.floor(e.t * 3) % 2 : game.frame;
       const s = e.type === T_PANZER && e.hp === 1 ? this.panzerCracked[f] : frames[e.type][f];
       this.blitFlash(s, e.x, e.y, e.hit > 0 ? 1 : 0);
@@ -559,6 +592,11 @@ export class Renderer {
     }
     const flash = b.flash > 0 ? 1 : 0;
     const rage = b.enraged ? 1 : 0;
+    if (b instanceof Moon) {
+      ctx.restore();
+      this.drawMoonBoss(b, x, y, flash);
+      return;
+    }
     if (b.name === 'PRISM') {
       ctx.translate(x, y);
       ctx.rotate(Math.sin(b.t * 0.9) * 0.08);
@@ -584,6 +622,85 @@ export class Renderer {
       this.blitFlash(this.bossSprites.haloCore[rage], 0, 0, flash);
     }
     ctx.restore();
+  }
+
+  drawMoonBoss(b, x, y, flash) {
+    const ctx = this.ctx;
+    // Strahlen: erst rote Warnlinie, dann der eigentliche Strahl
+    for (const beam of b.beams) {
+      if (!beam.fired) {
+        const on = Math.floor(beam.t * 10) % 2 === 0;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255,71,102,${on ? 0.85 : 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath(); ctx.moveTo(beam.x, y + MOON_R); ctx.lineTo(beam.x, H); ctx.stroke();
+        ctx.restore();
+      } else {
+        const k = 1 - (beam.t - Moon.BEAM_WARN) / Moon.BEAM_ON;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(beam.x - 22, 0, beam.x + 22, 0);
+        g.addColorStop(0, 'rgba(255,92,200,0)');
+        g.addColorStop(0.5, `rgba(255,92,200,${0.8 * k})`);
+        g.addColorStop(1, 'rgba(255,92,200,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(beam.x - 22, y + MOON_R * 0.7, 44, H);
+        ctx.fillStyle = `rgba(255,240,250,${0.95 * k})`;
+        ctx.fillRect(beam.x - 3, y + MOON_R * 0.7, 6, H);
+        ctx.restore();
+      }
+    }
+
+    const moon = this.moonSprites[b.enraged ? 'blood' : 'normal'];
+    const sc = (MOON_R / MOON_SKY.r) * b.scale;
+    ctx.save();
+    if (b.entering) { ctx.beginPath(); ctx.rect(-40, -40, W + 80, HZ + 40); ctx.clip(); }
+    if (b.dead) { ctx.globalAlpha = 0.6 + Math.random() * 0.4; }
+    ctx.drawImage(moon.c, x - (moon.w * sc) / 2, y - (moon.h * sc) / 2, moon.w * sc, moon.h * sc);
+    if (flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(moon.c, x - (moon.w * sc) / 2, y - (moon.h * sc) / 2, moon.w * sc, moon.h * sc);
+    }
+    ctx.restore();
+
+    // Augen öffnen sich nach dem Aufsteigen
+    if (b.eyes > 0) {
+      const r = MOON_R * b.scale;
+      const blink = Math.sin(b.t * 0.9) > 0.97 ? 0.15 : 1;
+      ctx.save();
+      ctx.globalAlpha = b.eyes;
+      ctx.lineCap = 'round';
+      // dunkle Augen mit Leuchtrand, damit sie auf dem hellen Mond auffallen
+      ctx.strokeStyle = b.enraged ? '#4a0012' : '#2a0640';
+      ctx.shadowColor = b.enraged ? '#ff2040' : '#ff3df2';
+      ctx.shadowBlur = 14 * this.rs;
+      ctx.lineWidth = 8;
+      for (const side of [-1, 1]) {
+        const ex = x + side * r * 0.36, ey = y - r * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(ex - side * r * 0.16, ey - r * 0.07 * blink);
+        ctx.lineTo(ex + side * r * 0.12, ey + r * 0.05 * blink);
+        ctx.stroke();
+      }
+      if (b.stage >= 2) {
+        // glühender Riss
+        ctx.strokeStyle = b.enraged ? '#ffe0e6' : '#fff3fb';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.1, y - r * 0.9);
+        ctx.lineTo(x + r * 0.05, y - r * 0.55);
+        ctx.lineTo(x - r * 0.08, y - r * 0.35);
+        ctx.lineTo(x + r * 0.06, y - r * 0.05);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const s of b.sats) {
+      if (s.hp > 0) this.blit(this.satSprite, s.x, s.y);
+    }
   }
 
   drawFx(fx) {
@@ -615,13 +732,14 @@ export class Renderer {
     const shown = Math.min(game.lives, 5);
     for (let i = 0; i < shown; i++) this.blit(this.lifeSprite, W - 76 - i * 24, 28, 0.5);
     if (game.lives > 5) this.text(`+${game.lives - 5}`, W - 66 - 5 * 24, 28, 12, COLORS.cyan, 'right', 4);
-    this.text(`WAVE ${game.wave}`, W - 66, 52, 12, COLORS.orange, 'right', 6, 0.85);
+    this.text(`${game.loop > 1 ? `LOOP ${game.loop} · ` : ''}WAVE ${game.wave}`, W - 66, 52, 12, COLORS.orange, 'right', 6, 0.85);
+    if (game.loop > 1) this.text(`×${game.mult.toLocaleString('de-DE')}`, 84, 24, 12, COLORS.yellow, 'left', 6, 0.9);
 
     const b = game.boss;
     if (b && !b.dead) {
       const ctx = this.ctx;
       const bw = 300, bx = (W - bw) / 2, by = 82;
-      const shown = b.entering ? Math.min(1, (b.y + 140) / (b.targetY + 140)) : b.hp / b.maxHp;
+      const shown = b.entering ? (b instanceof Moon ? 1 - Math.abs(b.y - b.targetY) / (MOON_SKY.y - b.targetY) : Math.min(1, (b.y + 140) / (b.targetY + 140))) : b.hp / b.maxHp;
       this.text(b.name, bx, by - 10, 12, b.enraged ? COLORS.red : b.color, 'left', 6, 0.9);
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fillRect(bx, by, bw, 6);
