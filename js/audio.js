@@ -445,9 +445,9 @@ class SynthTrack {
   }
 }
 
-// Musik aus Dateien (WAV-Loops des Users, für das Web umgewandelt)
+// Musik aus Dateien (Loops des Users, für das Web aufbereitet)
 class FileTrack {
-  constructor(ctx, out, data) {
+  constructor(ctx, out, data, startAt) {
     this.ctx = ctx;
     this.out = ctx.createGain();
     this.out.gain.value = 0.0001;
@@ -458,7 +458,7 @@ class FileTrack {
     this.src.loopStart = data.loopStart;
     this.src.loopEnd = data.loopEnd;
     this.src.connect(this.out);
-    this.src.start(0, data.loopStart);
+    this.src.start(0, startAt);
   }
 
   fade(level, time = 0.8) {
@@ -479,6 +479,7 @@ class Music {
     this.out = out;
     this.noiseBuf = noiseBuf;
     this.files = {};
+    this.played = new Set(); // Intro nur beim ersten Mal
     this.current = null; // { name, level, track, fromFile }
   }
 
@@ -496,12 +497,15 @@ class Music {
       const res = await fetch(`audio/${def.src}`);
       if (!res.ok) return;
       const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
-      // Manche Formate hängen beim Dekodieren Stille vorne an (AAC-Vorlauf).
-      // Die echte Loop-Länge steht im Manifest; Überschuss gilt als Vorlauf.
-      const want = def.seconds || buffer.duration;
-      const extra = Math.max(0, buffer.duration - want);
-      const loopStart = extra > 0.001 && extra < 0.2 ? Math.min(extra, (def.priming ?? 2112) / buffer.sampleRate) : 0;
-      this.files[name] = { buffer, loopStart, loopEnd: Math.min(buffer.duration, loopStart + want) };
+      // Manche Browser lassen beim Dekodieren den AAC-Vorlauf (Stille) vorne stehen.
+      // Die echte Länge steht im Manifest; ein kleiner Überschuss verschiebt alle Punkte.
+      const want = def.duration || def.seconds || buffer.duration;
+      const extra = buffer.duration - want;
+      const shift = extra > 0.001 && extra < 0.2 ? Math.min(extra, 2112 / buffer.sampleRate) : 0;
+      const loopStart = (def.loopStart ?? 0) + shift;
+      const loopEnd = Math.min(buffer.duration, (def.loopEnd ?? want) + shift);
+      const startAt = (def.startAt ?? def.loopStart ?? 0) + shift;
+      this.files[name] = { buffer, loopStart, loopEnd, startAt };
       // läuft gerade der Platzhalter für dieses Stück, auf die Datei wechseln
       if (this.current?.name === name && !this.current.fromFile) {
         const level = this.current.level;
@@ -520,8 +524,9 @@ class Music {
     this.current?.track.stop();
     const file = this.files[name];
     const track = file
-      ? new FileTrack(this.ctx, this.out, file)
+      ? new FileTrack(this.ctx, this.out, file, this.played.has(name) ? file.loopStart : file.startAt)
       : new SynthTrack(this.ctx, this.out, this.noiseBuf, PATTERNS[name]);
+    if (file) this.played.add(name);
     track.fade(level, 1.2);
     this.current = { name, level, track, fromFile: !!file };
   }

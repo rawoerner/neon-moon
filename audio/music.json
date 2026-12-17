@@ -1,4 +1,22 @@
 {
-  "waves": { "src": null, "seconds": null },
-  "boss": { "src": null, "seconds": null }
+  "waves": {
+    "src": "waves.m4a",
+    "duration": 102.457417,
+    "loopStart": 17.215,
+    "loopEnd": 102.457417,
+    "startAt": 0,
+    "bpm": 112.62,
+    "bars": 40,
+    "source": "Neon Moon_Wellen.mp3"
+  },
+  "boss": {
+    "src": "boss.m4a",
+    "duration": 128.740563,
+    "loopStart": 0.15,
+    "loopEnd": 128.740563,
+    "startAt": 0.15,
+    "bpm": 134.38,
+    "bars": 72,
+    "source": "Neon Moon2_Boss.mp3"
+  }
 }
